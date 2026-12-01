@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent, type ReactNode } from "react";
+import Link from "next/link";
 import { authClient } from "@/lib/auth-client";
 
 type Mode = "sign-in" | "sign-up";
@@ -29,7 +30,10 @@ export function SignInForm() {
           {session.user.name || session.user.email}
         </p>
         <p className="mt-1 text-sm text-atheo-aubergine-mute">{session.user.email}</p>
-        <button type="button" onClick={() => authClient.signOut()} className="btn-secondary mt-6 w-full">
+        <Link href="/onboarding" className="btn-primary mt-6 w-full">
+          Continue to onboarding
+        </Link>
+        <button type="button" onClick={() => authClient.signOut()} className="btn-secondary mt-3 w-full">
           Sign out
         </button>
       </div>

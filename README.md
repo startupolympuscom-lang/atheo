@@ -1,6 +1,6 @@
 # Atheo
 
-Landing page for Atheo — a creator management and brand-partnership studio. Built with Next.js 15 (App Router), TypeScript, Tailwind CSS v4, and GSAP ScrollTrigger.
+Atheo — a creator management and brand-partnership platform. Built with Next.js 16 (App Router), TypeScript, Tailwind CSS v4, and GSAP ScrollTrigger. The marketing site and `/platform` demo (localStorage-only, no backend) ship alongside a real, Postgres-backed foundation (auth, roles, onboarding, profiles) described below.
 
 ## Getting started
 
@@ -24,15 +24,27 @@ npm run start    # serve the production build
 
 ```
 src/
-  app/                    routes (home, /creators/apply, /brands/contact, /signin, /contact, /privacy, /terms)
+  app/                    routes — marketing site, /platform (demo), /pricing,
+                          /onboarding (real), /admin (real), /signin
   components/
     brand/                AtheoLogo, AtheoMark, CornerPeel, ContinuousPath, CreatorFrame, MomentumArc
     layout/                Header, Footer, Section, PlaceholderShell
     sections/              the nine landing-page sections
+    platform/              the localStorage demo's UI (PlatformShell, Dashboard widgets, etc.)
+  db/
+    schema.ts              Drizzle schema (Phase 1: roles, profiles, audit log)
+    client.ts               lazy Drizzle/Neon client — build-safe without DATABASE_URL
+    audit.ts, seed-roles.ts
   lib/
-    data.ts, creators.ts, routes.ts   typed content + central image map
+    auth-client.ts          browser-side Better Auth client
+    auth-server.ts           server-side session lookup (forwards cookies to Better Auth)
+    rbac.ts                  role lookup + requireRole() server-side gate
+    validation/              zod schemas for onboarding forms
+    data.ts, creators.ts, routes.ts, pricing-data.ts   typed content
 scripts/
   generate-placeholder-portraits.mjs  regenerates the placeholder creator SVGs in public/creators
+drizzle/
+  0000_*.sql               generated migration — apply with `npm run db:migrate`
 ```
 
 ## Replacing placeholder content
@@ -44,3 +56,33 @@ scripts/
 ## The Creator's Path
 
 The site's continuous coral-to-apricot line is built from small, section-scoped `ContinuousPath` SVG segments (not one document-spanning SVG). Each segment animates its `stroke-dasharray`/`stroke-dashoffset` via GSAP ScrollTrigger as its section scrolls into view, and falls back to a fully-drawn, static line when `prefers-reduced-motion` is set.
+
+## Backend foundation (Phase 1)
+
+A real Postgres backend lives alongside the demo: Drizzle ORM against Neon, server-side RBAC, and a signed-in onboarding flow that persists to the database (`/onboarding` → `/onboarding/brand` or `/onboarding/creator` → `/onboarding/complete`), plus a minimal `/admin` foundation page.
+
+**This was written and schema-validated without live database access** (this environment can't reach `*.neon.tech`) — `drizzle-kit generate` was run locally to confirm the schema compiles and to produce `drizzle/0000_*.sql`, and every auth/RBAC code path was exercised against a running server, but nothing has been verified against an actual Postgres instance yet. Treat the steps below as the first real test.
+
+### One-time setup (run from a machine that can reach Neon)
+
+1. **Get your connection string.** Neon console → your project (the same one `AUTH_URL`/`JWKS_URL` point at) → Connection Details → copy the pooled connection string.
+2. **Set `DATABASE_URL`** in `.env.local` (and in Vercel's project env vars, matching environments) — see `.env.example`.
+3. **Apply the schema:**
+   ```bash
+   npm install
+   npm run db:migrate     # applies drizzle/0000_*.sql
+   npm run db:seed-roles  # inserts the 4 base roles (brand, creator, talent_manager, admin)
+   ```
+   (`npm run db:generate` regenerates migrations after you change `src/db/schema.ts`; `npm run db:studio` opens Drizzle's DB browser.)
+4. **Confirm Better Auth's user table name.** `src/db/schema.ts`'s `userId` columns reference Neon's hosted Better Auth user by id, but aren't declared as SQL foreign keys — that table lives in the managed auth service, not this schema, and its exact name wasn't confirmed against a live database before this was written (conventionally `"user"`). Check it via `npm run db:studio` or `psql`, and add a real FK once confirmed if you'd like one.
+5. **Promote your first admin.** There's deliberately no self-serve way to become an admin. After signing up once through `/signin`, find your user id (via Better Auth's own tables or session response) and run:
+   ```sql
+   insert into user_roles (user_id, role_id)
+   select '<your-user-id>', id from roles where key = 'admin';
+   ```
+
+### What's real vs. what's still the demo
+
+- **Real (Postgres-backed, server-side authorized):** sign-up/sign-in (Neon-hosted Better Auth), `/onboarding` role selection, brand profile creation, creator profile + first social account creation, `/admin`'s read-only account listing, audit log entries for profile creation/updates.
+- **Still the localStorage demo, untouched in this pass:** everything under `/platform` (Dashboard, Brands marketplace, Creative Space, Media Kit, brand deals). These depend on entities Phase 1 doesn't build yet (campaigns, collaboration rooms, messaging, payments) — migrating them is Phase 2+ work, not something to half-wire now.
+- **Interim simplifications, not final design:** avatar "upload" in the real flow doesn't exist yet (demo-only, still a data URL); roles are coarse (no granular `permissions` table yet); no organizations/multi-seat brand teams yet.
