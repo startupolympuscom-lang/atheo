@@ -10,19 +10,11 @@ const nextConfig: NextConfig = {
     contentDispositionType: "attachment",
     contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",
   },
-  async rewrites() {
-    // Proxies the browser's same-origin /api/auth/* calls to Neon's hosted
-    // Better Auth instance (AUTH_URL). Keeping this server-side avoids
-    // exposing AUTH_URL to the client bundle and sidesteps CORS entirely —
-    // the pattern Better Auth itself recommends for a hosted/proxied setup.
-    if (!process.env.AUTH_URL) return [];
-    return [
-      {
-        source: "/api/auth/:path*",
-        destination: `${process.env.AUTH_URL}/:path*`,
-      },
-    ];
-  },
+  // /api/auth/* used to be a declarative rewrite to Neon's hosted Better
+  // Auth (AUTH_URL) here. It's now an explicit route handler instead —
+  // see src/app/api/auth/[[...all]]/route.ts — because a plain rewrite
+  // gave no control over header forwarding, and Neon's Auth API validates
+  // the incoming Origin header against its trusted-domains list.
 };
 
 export default nextConfig;
