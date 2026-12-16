@@ -51,7 +51,17 @@ export function SignInForm() {
         : await authClient.signIn.email({ email, password });
 
     setSubmitting(false);
-    if (authError) setError(authError.message ?? "Something went wrong. Please try again.");
+    if (authError) {
+      // authError.message is often empty when the auth server rejects the
+      // request without a descriptive body (e.g. an origin/CSRF check) —
+      // log the full object so the real status/code shows up in devtools
+      // instead of only our generic fallback text.
+      console.error("Auth error:", authError);
+      const detail = authError.status
+        ? ` (${authError.status} ${authError.statusText}${authError.code ? ` — ${authError.code}` : ""})`
+        : "";
+      setError((authError.message ? authError.message : "Something went wrong. Please try again.") + detail);
+    }
   }
 
   return (
