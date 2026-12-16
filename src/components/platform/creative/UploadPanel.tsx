@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef } from "react";
-import { Upload, Video, ImageIcon, Wand2 } from "lucide-react";
+import { useRef, useState } from "react";
+import { Upload, Video, ImageIcon, Wand2, Megaphone } from "lucide-react";
 import { usePlatform } from "@/lib/platform/store";
 import { formatRelativeTime } from "@/lib/platform/format";
 import type { ContentStatus } from "@/lib/platform/types";
@@ -13,8 +13,9 @@ const STATUS_LABEL: Record<ContentStatus, string> = {
 };
 
 export function UploadPanel({ onRequestCaptions }: { onRequestCaptions: (contentId: string) => void }) {
-  const { state, addContent, updateContentStatus, notify } = usePlatform();
+  const { state, addContent, updateContentStatus, toggleContentSponsorship, notify } = usePlatform();
   const inputRef = useRef<HTMLInputElement>(null);
+  const [cpmDrafts, setCpmDrafts] = useState<Record<string, string>>({});
 
   function handleFiles(files: FileList | null) {
     const file = files?.[0];
@@ -22,7 +23,7 @@ export function UploadPanel({ onRequestCaptions }: { onRequestCaptions: (content
 
     const kind = file.type.startsWith("video") ? "video" : "image";
     const previewUrl = URL.createObjectURL(file);
-    const id = addContent({ kind, title: file.name, previewUrl });
+    const id = addContent({ kind, title: file.name, previewUrl, availableForSponsorship: false, askingCpm: null });
 
     setTimeout(() => updateContentStatus(id, "editing"), 2500);
     setTimeout(() => {
@@ -92,14 +93,49 @@ export function UploadPanel({ onRequestCaptions }: { onRequestCaptions: (content
                 {STATUS_LABEL[item.status]} · {formatRelativeTime(item.createdAt)}
               </p>
               {item.status === "ready" && (
-                <button
-                  type="button"
-                  onClick={() => onRequestCaptions(item.id)}
-                  className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-atheo-coral hover:text-atheo-aubergine"
-                >
-                  <Wand2 className="h-3.5 w-3.5" />
-                  Suggest captions
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onRequestCaptions(item.id)}
+                    className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-atheo-coral hover:text-atheo-aubergine"
+                  >
+                    <Wand2 className="h-3.5 w-3.5" />
+                    Suggest captions
+                  </button>
+                  <div className="mt-3 flex items-center gap-2 border-t border-atheo-line pt-3">
+                    <label className="flex items-center gap-1.5 text-xs font-medium text-atheo-aubergine">
+                      <input
+                        type="checkbox"
+                        checked={item.availableForSponsorship}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          const cpm = checked ? Number(cpmDrafts[item.id] ?? item.askingCpm ?? 25) : null;
+                          toggleContentSponsorship(item.id, checked, cpm);
+                        }}
+                        className="h-3.5 w-3.5 accent-atheo-coral"
+                      />
+                      <Megaphone className="h-3.5 w-3.5 text-atheo-coral" />
+                      List for sponsorship
+                    </label>
+                    {item.availableForSponsorship && (
+                      <label className="flex items-center gap-1 text-xs text-atheo-aubergine-mute">
+                        $
+                        <input
+                          type="number"
+                          min={1}
+                          value={cpmDrafts[item.id] ?? item.askingCpm ?? 25}
+                          onChange={(e) => {
+                            setCpmDrafts((prev) => ({ ...prev, [item.id]: e.target.value }));
+                            const cpm = Number(e.target.value) || 1;
+                            toggleContentSponsorship(item.id, true, cpm);
+                          }}
+                          className="w-14 rounded border border-atheo-line px-1 py-0.5 text-xs"
+                        />
+                        CPM
+                      </label>
+                    )}
+                  </div>
+                </>
               )}
             </div>
           </div>

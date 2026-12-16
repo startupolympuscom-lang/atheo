@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Menu, X } from "lucide-react";
+import { Menu, X, ChevronDown, User, Building2 } from "lucide-react";
 import { AtheoLogo } from "@/components/brand/AtheoLogo";
 import { NAV_LINKS } from "@/lib/data";
 import { ROUTES } from "@/lib/routes";
@@ -10,6 +10,17 @@ import { ROUTES } from "@/lib/routes";
 export function Header() {
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [demoMenuOpen, setDemoMenuOpen] = useState(false);
+  const demoMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!demoMenuOpen) return;
+    const onClick = (e: MouseEvent) => {
+      if (demoMenuRef.current && !demoMenuRef.current.contains(e.target as Node)) setDemoMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onClick);
+    return () => document.removeEventListener("mousedown", onClick);
+  }, [demoMenuOpen]);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
@@ -55,12 +66,37 @@ export function Header() {
           >
             Pricing
           </Link>
-          <Link
-            href={ROUTES.platformDemo}
-            className="inline-flex items-center gap-1.5 rounded-full border border-atheo-line px-3.5 py-1.5 font-display text-xs font-semibold text-atheo-aubergine-soft transition-colors hover:border-atheo-coral hover:text-atheo-coral"
-          >
-            Platform Demo
-          </Link>
+          <div ref={demoMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setDemoMenuOpen((v) => !v)}
+              aria-expanded={demoMenuOpen}
+              className="inline-flex items-center gap-1.5 rounded-full border border-atheo-line px-3.5 py-1.5 font-display text-xs font-semibold text-atheo-aubergine-soft transition-colors hover:border-atheo-coral hover:text-atheo-coral"
+            >
+              Platform Demo
+              <ChevronDown className={`h-3.5 w-3.5 transition-transform ${demoMenuOpen ? "rotate-180" : ""}`} />
+            </button>
+            {demoMenuOpen && (
+              <div className="absolute right-0 top-[calc(100%+8px)] z-50 w-56 overflow-hidden rounded-2xl border border-atheo-line bg-atheo-white shadow-[0_20px_45px_-20px_rgba(40,24,47,0.35)]">
+                <Link
+                  href={ROUTES.platformDemo}
+                  onClick={() => setDemoMenuOpen(false)}
+                  className="flex items-center gap-2.5 px-4 py-3 text-sm font-medium text-atheo-aubergine transition-colors hover:bg-atheo-blush/50"
+                >
+                  <User className="h-4 w-4 text-atheo-coral" />
+                  Creator demo
+                </Link>
+                <Link
+                  href={ROUTES.platformDemoBrand}
+                  onClick={() => setDemoMenuOpen(false)}
+                  className="flex items-center gap-2.5 border-t border-atheo-hairline px-4 py-3 text-sm font-medium text-atheo-aubergine transition-colors hover:bg-atheo-blush/50"
+                >
+                  <Building2 className="h-4 w-4 text-atheo-coral" />
+                  Brand demo
+                </Link>
+              </div>
+            )}
+          </div>
           <Link
             href={ROUTES.signIn}
             className="font-display text-sm font-medium text-atheo-aubergine-soft transition-colors hover:text-atheo-coral"
@@ -113,9 +149,18 @@ export function Header() {
             <Link
               href={ROUTES.platformDemo}
               onClick={() => setMenuOpen(false)}
-              className="font-display text-base font-medium text-atheo-aubergine"
+              className="flex items-center gap-2 font-display text-base font-medium text-atheo-aubergine"
             >
-              Platform Demo
+              <User className="h-4 w-4 text-atheo-coral" />
+              Creator demo
+            </Link>
+            <Link
+              href={ROUTES.platformDemoBrand}
+              onClick={() => setMenuOpen(false)}
+              className="flex items-center gap-2 font-display text-base font-medium text-atheo-aubergine"
+            >
+              <Building2 className="h-4 w-4 text-atheo-coral" />
+              Brand demo
             </Link>
             <Link
               href={ROUTES.creatorsApply}

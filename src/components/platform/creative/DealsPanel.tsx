@@ -5,7 +5,7 @@ import { Send, MessageCircle, Clock3, CheckCircle2, Receipt } from "lucide-react
 import { usePlatform } from "@/lib/platform/store";
 import { formatUntil, formatRelativeTime } from "@/lib/platform/format";
 import { StarRating } from "@/components/platform/StarRating";
-import type { Brand, BrandDeal } from "@/lib/platform/types";
+import type { BrandDeal } from "@/lib/platform/types";
 
 const STATUS_LABEL: Record<string, string> = {
   offered: "Offered",
@@ -26,14 +26,16 @@ export function DealsPanel() {
 
   return (
     <div className="grid gap-4 sm:grid-cols-2">
-      {state.deals.map((deal) => (
-        <DealCard key={deal.id} deal={deal} brand={state.brands.find((b) => b.id === deal.brandId)} />
-      ))}
+      {state.deals.map((deal) => {
+        const brand = state.brands.find((b) => b.id === deal.brandId);
+        const brandName = brand?.name ?? (deal.brandId === state.brandUser.id ? state.brandUser.name : undefined);
+        return <DealCard key={deal.id} deal={deal} brandName={brandName} />;
+      })}
     </div>
   );
 }
 
-function DealCard({ deal, brand }: { deal: BrandDeal; brand?: Brand }) {
+function DealCard({ deal, brandName }: { deal: BrandDeal; brandName?: string }) {
   const { toggleDeliverable, sendDealMessage, markDealInvoiced } = usePlatform();
   const [showMessages, setShowMessages] = useState(false);
   const [draft, setDraft] = useState("");
@@ -57,7 +59,7 @@ function DealCard({ deal, brand }: { deal: BrandDeal; brand?: Brand }) {
     <div className="rounded-2xl border border-atheo-line bg-atheo-white p-5">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-atheo-coral">{brand?.name}</p>
+          <p className="text-xs font-medium uppercase tracking-wide text-atheo-coral">{brandName}</p>
           <p className="mt-0.5 font-display text-sm font-semibold text-atheo-aubergine">{deal.title}</p>
         </div>
         <span className="shrink-0 rounded-full border border-atheo-line px-2.5 py-0.5 text-xs font-medium text-atheo-aubergine-mute">
@@ -175,7 +177,7 @@ function DealCard({ deal, brand }: { deal: BrandDeal; brand?: Brand }) {
                 onKeyDown={(e) => {
                   if (e.key === "Enter") handleSend();
                 }}
-                placeholder={`Message ${brand?.name ?? "the brand"}…`}
+                placeholder={`Message ${brandName ?? "the brand"}…`}
                 className="min-w-0 flex-1 rounded-xl border border-atheo-line bg-atheo-white px-3 py-2 text-xs text-atheo-aubergine placeholder:text-atheo-aubergine-mute focus:border-atheo-coral focus:outline-none"
               />
               <button

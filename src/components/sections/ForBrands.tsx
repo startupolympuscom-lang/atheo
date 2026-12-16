@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import { Section } from "@/components/layout/Section";
 import { CreatorFrame } from "@/components/brand/CreatorFrame";
 import { CornerPeel } from "@/components/brand/CornerPeel";
@@ -44,9 +45,17 @@ export function ForBrands() {
             </div>
           </div>
 
-          <Link href={ROUTES.brandsContact} className="btn-primary mt-10">
-            Start a partnership
-          </Link>
+          <div className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-3">
+            <Link href={ROUTES.brandsContact} className="btn-primary">
+              Start a partnership
+            </Link>
+            <Link
+              href={ROUTES.platformDemoBrand}
+              className="inline-flex items-center gap-2 font-display text-sm font-medium text-atheo-white/70 transition-colors hover:text-atheo-white"
+            >
+              Try the brand demo <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
 
           <p className="mt-6 max-w-sm text-sm text-atheo-white/50">
             Trusted on campaigns with Estée Lauder, Hacoo and Dieti Natura.

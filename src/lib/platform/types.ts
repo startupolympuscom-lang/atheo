@@ -5,6 +5,8 @@ export interface SocialAccount {
   handle: string;
   followers: number;
   verified: boolean;
+  /** Historical median views per post — the input to CPM-based bid math. */
+  medianViews: number;
 }
 
 export interface CreatorProfile {
@@ -50,6 +52,8 @@ export type NotificationType =
   | "reminder"
   | "deal_message"
   | "payment"
+  | "offer_received"
+  | "offer_update"
   | "system";
 
 export interface AppNotification {
@@ -73,6 +77,9 @@ export interface ContentItem {
   status: ContentStatus;
   createdAt: number;
   captionSuggestions: string[];
+  /** Creator-listed ad inventory — "sell ad spots" in an upcoming upload, independent of any specific offer. */
+  availableForSponsorship: boolean;
+  askingCpm: number | null;
 }
 
 export type ScheduledPostStatus = "scheduled" | "posted";
@@ -121,6 +128,93 @@ export interface BrandDeal {
   paidAt: number | null;
 }
 
+/**
+ * CPM-bidding model (benchmarked against Agentio's programmatic ad-exchange
+ * approach): a brand runs a Campaign, discovers creators, and sends a
+ * pre-priced Offer — CPM x the creator's own historical median views —
+ * rather than negotiating a flat fee. The creator just accepts or skips.
+ * An accepted Offer creates a BrandDeal, reusing the existing
+ * deliverables/messaging/rating/payment machinery unchanged.
+ */
+
+export interface BrandUser {
+  id: string;
+  name: string;
+  avatarInitials: string;
+  category: BrandCategory;
+  description: string;
+}
+
+/** Other creators a brand can discover and send offers to — read-only seed profiles, not full personas. */
+export interface DiscoverableCreator {
+  id: string;
+  name: string;
+  handle: string;
+  avatarInitials: string;
+  location: string;
+  niches: BrandCategory[];
+  socialAccounts: SocialAccount[];
+}
+
+export type CampaignStatus = "draft" | "active" | "paused" | "completed";
+
+export interface Campaign {
+  id: string;
+  brandId: string;
+  name: string;
+  brief: string;
+  targetNiches: BrandCategory[];
+  targetPlatforms: SocialPlatform[];
+  targetCpm: number;
+  budget: number;
+  spent: number;
+  deliverableRequirements: string;
+  status: CampaignStatus;
+  createdAt: number;
+}
+
+export type OfferStatus = "pending" | "accepted" | "skipped";
+
+export interface Offer {
+  id: string;
+  campaignId: string;
+  brandId: string;
+  creatorId: string;
+  platform: SocialPlatform;
+  /** Locked in at send time, so later follower/median-view changes don't retroactively alter an existing offer. */
+  medianViewsSnapshot: number;
+  cpm: number;
+  bidAmount: number;
+  matchScore: number;
+  timelineDays: number;
+  deliverableRequirements: string;
+  status: OfferStatus;
+  createdAt: number;
+  respondedAt: number | null;
+  dealId: string | null;
+}
+
+export type SubmissionStatus = "submitted" | "changes_requested" | "approved" | "live";
+
+export interface ContentSubmission {
+  id: string;
+  offerId: string;
+  contentId: string;
+  status: SubmissionStatus;
+  brandFeedback: string | null;
+  submittedAt: number;
+  reviewedAt: number | null;
+}
+
+export interface CampaignAnalytics {
+  offerId: string;
+  views: number;
+  clicks: number;
+  conversions: number;
+  roas: number;
+  updatedAt: number;
+}
+
 export interface PlatformState {
   profile: CreatorProfile;
   brands: Brand[];
@@ -129,4 +223,10 @@ export interface PlatformState {
   content: ContentItem[];
   scheduledPosts: ScheduledPost[];
   deals: BrandDeal[];
+  brandUser: BrandUser;
+  discoverableCreators: DiscoverableCreator[];
+  campaigns: Campaign[];
+  offers: Offer[];
+  submissions: ContentSubmission[];
+  analytics: CampaignAnalytics[];
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { Bell, Building2, CheckCircle2, Sparkles, Clock, Star, MessageCircle, DollarSign, type LucideIcon } from "lucide-react";
+import { Bell, Building2, CheckCircle2, Sparkles, Clock, Star, MessageCircle, DollarSign, Target, type LucideIcon } from "lucide-react";
 import { usePlatform } from "@/lib/platform/store";
 import { formatRelativeTime } from "@/lib/platform/format";
 import type { NotificationType } from "@/lib/platform/types";
@@ -14,6 +14,8 @@ const TYPE_ICON: Record<NotificationType, LucideIcon> = {
   reminder: Clock,
   deal_message: MessageCircle,
   payment: DollarSign,
+  offer_received: Target,
+  offer_update: Target,
   system: Bell,
 };
 

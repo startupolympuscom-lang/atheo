@@ -94,12 +94,20 @@ export function ForCreators() {
             }))}
           />
 
-          <Link
-            href={ROUTES.creatorsApply}
-            className="mt-10 inline-flex items-center gap-2 font-display font-semibold text-atheo-coral transition-colors hover:text-atheo-aubergine"
-          >
-            Explore creator representation <ArrowRight className="h-4 w-4" />
-          </Link>
+          <div className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-3">
+            <Link
+              href={ROUTES.creatorsApply}
+              className="inline-flex items-center gap-2 font-display font-semibold text-atheo-coral transition-colors hover:text-atheo-aubergine"
+            >
+              Explore creator representation <ArrowRight className="h-4 w-4" />
+            </Link>
+            <Link
+              href={ROUTES.platformDemo}
+              className="inline-flex items-center gap-2 font-display text-sm font-medium text-atheo-aubergine-soft transition-colors hover:text-atheo-coral"
+            >
+              Try the creator demo <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
         </div>
       </div>
     </Section>

@@ -12,27 +12,40 @@ import {
 import type {
   AppNotification,
   BrandDeal,
+  Campaign,
+  CampaignAnalytics,
   ContentItem,
   ContentStatus,
+  ContentSubmission,
   CreatorProfile,
   DealMessage,
   Interest,
   InterestStatus,
+  Offer,
   PlatformState,
   ScheduledPost,
   SocialAccount,
+  SocialPlatform,
 } from "./types";
 import {
+  OWN_CREATOR_ID,
+  SEED_ANALYTICS,
   SEED_BRANDS,
+  SEED_BRAND_USER,
+  SEED_CAMPAIGNS,
   SEED_CONTENT,
   SEED_DEALS,
+  SEED_DISCOVERABLE_CREATORS,
   SEED_INTERESTS,
   SEED_NOTIFICATIONS,
+  SEED_OFFERS,
   SEED_PROFILE,
   SEED_SCHEDULED_POSTS,
+  SEED_SUBMISSIONS,
 } from "./seed-data";
 import { generateRating } from "./rating-generator";
 import { generateBrandReply } from "./message-generator";
+import { computeBidAmount, computePredictedMatch, findAccountFor } from "./cpm";
 
 const STORAGE_KEY = "atheo-platform-demo-v1";
 
@@ -45,13 +58,19 @@ function initialState(): PlatformState {
     content: SEED_CONTENT,
     scheduledPosts: SEED_SCHEDULED_POSTS,
     deals: SEED_DEALS,
+    brandUser: SEED_BRAND_USER,
+    discoverableCreators: SEED_DISCOVERABLE_CREATORS,
+    campaigns: SEED_CAMPAIGNS,
+    offers: SEED_OFFERS,
+    submissions: SEED_SUBMISSIONS,
+    analytics: SEED_ANALYTICS,
   };
 }
 
 /**
  * Backfills fields added to the state shape after earlier builds. Saved
  * localStorage from an older version of the demo won't have e.g.
- * `deal.messages` or `profile.avatarUrl` — without this, reading them
+ * `deal.messages` or the CPM-bidding fields — without this, reading them
  * crashes (`.length` on undefined) or silently hides newer UI.
  */
 function normalizeState(raw: unknown): PlatformState {
@@ -63,6 +82,10 @@ function normalizeState(raw: unknown): PlatformState {
     ...fallback.profile,
     ...partial.profile,
     avatarUrl: partial.profile?.avatarUrl ?? null,
+    socialAccounts: (partial.profile?.socialAccounts ?? fallback.profile.socialAccounts).map((a) => ({
+      ...a,
+      medianViews: a.medianViews ?? Math.round(a.followers * 0.2),
+    })),
   };
 
   const deals: BrandDeal[] = (partial.deals ?? fallback.deals).map((d) => ({
@@ -75,14 +98,26 @@ function normalizeState(raw: unknown): PlatformState {
     rating: d.rating ?? null,
   }));
 
+  const content: ContentItem[] = (partial.content ?? fallback.content).map((c) => ({
+    ...c,
+    availableForSponsorship: c.availableForSponsorship ?? false,
+    askingCpm: c.askingCpm ?? null,
+  }));
+
   return {
     profile,
     brands: partial.brands ?? fallback.brands,
     interests: partial.interests ?? fallback.interests,
     notifications: partial.notifications ?? fallback.notifications,
-    content: partial.content ?? fallback.content,
+    content,
     scheduledPosts: partial.scheduledPosts ?? fallback.scheduledPosts,
     deals,
+    brandUser: partial.brandUser ?? fallback.brandUser,
+    discoverableCreators: partial.discoverableCreators ?? fallback.discoverableCreators,
+    campaigns: partial.campaigns ?? fallback.campaigns,
+    offers: partial.offers ?? fallback.offers,
+    submissions: partial.submissions ?? fallback.submissions,
+    analytics: partial.analytics ?? fallback.analytics,
   };
 }
 
@@ -107,7 +142,14 @@ type Action =
   | { type: "RECEIVE_RATING"; dealId: string; stage: "mid" | "final" }
   | { type: "SEND_DEAL_MESSAGE"; dealId: string; message: DealMessage }
   | { type: "MARK_DEAL_INVOICED"; dealId: string }
-  | { type: "MARK_DEAL_PAID"; dealId: string };
+  | { type: "MARK_DEAL_PAID"; dealId: string }
+  | { type: "CREATE_CAMPAIGN"; campaign: Campaign }
+  | { type: "SEND_OFFER"; offer: Offer }
+  | { type: "RESPOND_TO_OFFER"; offerId: string; status: "accepted" | "skipped" }
+  | { type: "SUBMIT_OFFER_CONTENT"; offerId: string; contentId: string; submissionId: string }
+  | { type: "REVIEW_SUBMISSION"; submissionId: string; status: "approved" | "changes_requested"; feedback: string | null }
+  | { type: "SUBMISSION_LIVE"; submissionId: string; analytics: CampaignAnalytics }
+  | { type: "TOGGLE_CONTENT_SPONSORSHIP"; contentId: string; availableForSponsorship: boolean; askingCpm: number | null };
 
 function deriveDealStatus(deliverables: { done: boolean }[]): BrandDeal["status"] {
   if (deliverables.every((d) => d.done)) return "completed";
@@ -382,6 +424,139 @@ function reducer(state: PlatformState, action: Action): PlatformState {
       };
     }
 
+    case "CREATE_CAMPAIGN":
+      return { ...state, campaigns: [action.campaign, ...state.campaigns] };
+
+    case "SEND_OFFER": {
+      const isOwnCreatorPersona = action.offer.creatorId === OWN_CREATOR_ID;
+      const notifications = isOwnCreatorPersona
+        ? [
+            {
+              id: `notif-offer-${action.offer.id}`,
+              type: "offer_received" as const,
+              title: `${state.brandUser.name} sent you an offer`,
+              body: `$${action.offer.bidAmount.toLocaleString()} for ${action.offer.platform} — ${action.offer.deliverableRequirements}`,
+              createdAt: Date.now(),
+              read: false,
+            },
+            ...state.notifications,
+          ]
+        : state.notifications;
+      return { ...state, offers: [action.offer, ...state.offers], notifications };
+    }
+
+    case "RESPOND_TO_OFFER": {
+      const offer = state.offers.find((o) => o.id === action.offerId);
+      if (!offer || offer.status !== "pending") return state;
+
+      if (action.status === "skipped") {
+        return {
+          ...state,
+          offers: state.offers.map((o) => (o.id === action.offerId ? { ...o, status: "skipped", respondedAt: Date.now() } : o)),
+        };
+      }
+
+      const campaign = state.campaigns.find((c) => c.id === offer.campaignId);
+      const dealId = `deal-offer-${offer.id}`;
+      const deal: BrandDeal = {
+        id: dealId,
+        brandId: offer.brandId,
+        title: campaign?.name ?? "Brand campaign",
+        compensation: `$${offer.bidAmount.toLocaleString()} CPM-based (${offer.cpm} CPM × ${offer.medianViewsSnapshot.toLocaleString()} median views)`,
+        amount: offer.bidAmount,
+        deliverables: [{ label: offer.deliverableRequirements, done: false }],
+        deadline: Date.now() + offer.timelineDays * 86_400_000,
+        status: "offered",
+        rating: null,
+        messages: [],
+        paymentStatus: "unbilled",
+        invoicedAt: null,
+        paidAt: null,
+      };
+
+      return {
+        ...state,
+        offers: state.offers.map((o) =>
+          o.id === action.offerId ? { ...o, status: "accepted", respondedAt: Date.now(), dealId } : o,
+        ),
+        campaigns: state.campaigns.map((c) => (c.id === offer.campaignId ? { ...c, spent: c.spent + offer.bidAmount } : c)),
+        deals: [deal, ...state.deals],
+        notifications: [
+          {
+            id: `notif-offer-accepted-${offer.id}`,
+            type: "offer_update",
+            title: `You accepted ${state.brandUser.name}'s offer`,
+            body: "A deal has been added to your Creative Space.",
+            createdAt: Date.now(),
+            read: false,
+          },
+          ...state.notifications,
+        ],
+      };
+    }
+
+    case "SUBMIT_OFFER_CONTENT": {
+      const submission: ContentSubmission = {
+        id: action.submissionId,
+        offerId: action.offerId,
+        contentId: action.contentId,
+        status: "submitted",
+        brandFeedback: null,
+        submittedAt: Date.now(),
+        reviewedAt: null,
+      };
+      return { ...state, submissions: [submission, ...state.submissions] };
+    }
+
+    case "REVIEW_SUBMISSION": {
+      const submission = state.submissions.find((s) => s.id === action.submissionId);
+      if (!submission) return state;
+      const submissions = state.submissions.map((s) =>
+        s.id === action.submissionId
+          ? { ...s, status: action.status, brandFeedback: action.feedback, reviewedAt: Date.now() }
+          : s,
+      );
+
+      return {
+        ...state,
+        submissions,
+        notifications: [
+          {
+            id: `notif-review-${action.submissionId}-${Date.now()}`,
+            type: "offer_update",
+            title:
+              action.status === "approved"
+                ? `${state.brandUser.name} approved your submission`
+                : `${state.brandUser.name} requested changes`,
+            body:
+              action.status === "approved"
+                ? "It's going live — analytics will show up here once it does."
+                : (action.feedback ?? "Check the deal for details."),
+            createdAt: Date.now(),
+            read: false,
+          },
+          ...state.notifications,
+        ],
+      };
+    }
+
+    case "SUBMISSION_LIVE":
+      return {
+        ...state,
+        submissions: state.submissions.map((s) => (s.id === action.submissionId ? { ...s, status: "live" } : s)),
+        analytics: [action.analytics, ...state.analytics],
+      };
+
+    case "TOGGLE_CONTENT_SPONSORSHIP":
+      return {
+        ...state,
+        content: state.content.map((c) =>
+          c.id === action.contentId
+            ? { ...c, availableForSponsorship: action.availableForSponsorship, askingCpm: action.askingCpm }
+            : c,
+        ),
+      };
+
     default:
       return state;
   }
@@ -404,6 +579,27 @@ interface PlatformContextValue {
   sendDealMessage: (dealId: string, text: string) => void;
   markDealInvoiced: (dealId: string) => void;
   notify: (notification: Omit<AppNotification, "id" | "createdAt" | "read">) => void;
+  createCampaign: (input: {
+    name: string;
+    brief: string;
+    targetNiches: Campaign["targetNiches"];
+    targetPlatforms: SocialPlatform[];
+    targetCpm: number;
+    budget: number;
+    deliverableRequirements: string;
+  }) => void;
+  sendOffer: (input: {
+    campaignId: string;
+    creatorId: string;
+    platform: SocialPlatform;
+    cpm: number;
+    timelineDays: number;
+    deliverableRequirements: string;
+  }) => void;
+  respondToOffer: (offerId: string, status: "accepted" | "skipped") => void;
+  submitOfferContent: (offerId: string, contentId: string) => void;
+  reviewSubmission: (submissionId: string, status: "approved" | "changes_requested", feedback: string | null) => void;
+  toggleContentSponsorship: (contentId: string, availableForSponsorship: boolean, askingCpm: number | null) => void;
 }
 
 const PlatformContext = createContext<PlatformContextValue | null>(null);
@@ -580,6 +776,95 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  const createCampaign = useCallback((input: Parameters<PlatformContextValue["createCampaign"]>[0]) => {
+    const campaign: Campaign = {
+      id: `campaign-${Date.now()}`,
+      brandId: stateRef.current.brandUser.id,
+      name: input.name,
+      brief: input.brief,
+      targetNiches: input.targetNiches,
+      targetPlatforms: input.targetPlatforms,
+      targetCpm: input.targetCpm,
+      budget: input.budget,
+      spent: 0,
+      deliverableRequirements: input.deliverableRequirements,
+      status: "active",
+      createdAt: Date.now(),
+    };
+    dispatch({ type: "CREATE_CAMPAIGN", campaign });
+  }, []);
+
+  const sendOffer = useCallback((input: Parameters<PlatformContextValue["sendOffer"]>[0]) => {
+    const creator = stateRef.current.discoverableCreators.find((c) => c.id === input.creatorId);
+    if (!creator) return;
+    const account = findAccountFor(creator, input.platform);
+    if (!account) return;
+    const campaign = stateRef.current.campaigns.find((c) => c.id === input.campaignId);
+
+    const offer: Offer = {
+      id: `offer-${Date.now()}`,
+      campaignId: input.campaignId,
+      brandId: stateRef.current.brandUser.id,
+      creatorId: input.creatorId,
+      platform: input.platform,
+      medianViewsSnapshot: account.medianViews,
+      cpm: input.cpm,
+      bidAmount: computeBidAmount(input.cpm, account.medianViews),
+      matchScore: computePredictedMatch(creator, campaign?.targetNiches ?? []),
+      timelineDays: input.timelineDays,
+      deliverableRequirements: input.deliverableRequirements,
+      status: "pending",
+      createdAt: Date.now(),
+      respondedAt: null,
+      dealId: null,
+    };
+    dispatch({ type: "SEND_OFFER", offer });
+  }, []);
+
+  const respondToOffer = useCallback((offerId: string, status: "accepted" | "skipped") => {
+    dispatch({ type: "RESPOND_TO_OFFER", offerId, status });
+  }, []);
+
+  const submitOfferContent = useCallback((offerId: string, contentId: string) => {
+    const submissionId = `submission-${Date.now()}`;
+    dispatch({ type: "SUBMIT_OFFER_CONTENT", offerId, contentId, submissionId });
+  }, []);
+
+  const reviewSubmission = useCallback(
+    (submissionId: string, status: "approved" | "changes_requested", feedback: string | null) => {
+      dispatch({ type: "REVIEW_SUBMISSION", submissionId, status, feedback });
+      if (status !== "approved") return;
+
+      // Once the brand approves, the content "goes live" with generated
+      // analytics shortly after — same simulated-async pattern as ratings
+      // and payments elsewhere in the demo.
+      const submission = stateRef.current.submissions.find((s) => s.id === submissionId);
+      const offer = submission && stateRef.current.offers.find((o) => o.id === submission.offerId);
+      if (!offer) return;
+      const liveDelay = 5000 + Math.random() * 5000;
+      setTimeout(() => {
+        const current = stateRef.current.offers.find((o) => o.id === offer.id);
+        if (!current) return;
+        const views = Math.round(current.medianViewsSnapshot * (0.85 + Math.random() * 0.4));
+        const clicks = Math.round(views * (0.01 + Math.random() * 0.02));
+        const conversions = Math.round(clicks * (0.04 + Math.random() * 0.06));
+        const roas = Math.round(((conversions * 45) / Math.max(1, current.bidAmount)) * 100) / 100;
+        dispatch({
+          type: "SUBMISSION_LIVE",
+          submissionId,
+          analytics: { offerId: offer.id, views, clicks, conversions, roas, updatedAt: Date.now() },
+        });
+      }, liveDelay);
+    },
+    [],
+  );
+
+  const toggleContentSponsorship = useCallback(
+    (contentId: string, availableForSponsorship: boolean, askingCpm: number | null) =>
+      dispatch({ type: "TOGGLE_CONTENT_SPONSORSHIP", contentId, availableForSponsorship, askingCpm }),
+    [],
+  );
+
   return (
     <PlatformContext.Provider
       value={{
@@ -599,6 +884,12 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
         sendDealMessage,
         markDealInvoiced,
         notify,
+        createCampaign,
+        sendOffer,
+        respondToOffer,
+        submitOfferContent,
+        reviewSubmission,
+        toggleContentSponsorship,
       }}
     >
       {children}

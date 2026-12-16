@@ -10,6 +10,7 @@ export const ROUTES = {
   privacy: "/privacy",
   terms: "/terms",
   platformDemo: "/platform",
+  platformDemoBrand: "/platform/brand",
 } as const;
 
 /** In-page anchors the sticky header and footer scroll to. */

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { User, Building2, Sparkles, ArrowRight, Users, Clock, Bell as BellIcon, CalendarClock } from "lucide-react";
+import { User, Building2, Sparkles, ArrowRight, Users, Clock, Bell as BellIcon, CalendarClock, Target } from "lucide-react";
 import { usePlatform } from "@/lib/platform/store";
 import { formatFollowers, formatRelativeTime } from "@/lib/platform/format";
 import { computeTrustScore } from "@/lib/platform/trust-score";
@@ -40,6 +40,12 @@ export default function PlatformDashboard() {
       label: "Brands",
       icon: Building2,
       description: "Browse brands and express interest in a collaboration.",
+    },
+    {
+      href: "/platform/offers",
+      label: "Offers",
+      icon: Target,
+      description: "Accept or skip pre-priced CPM offers from brands running campaigns.",
     },
     {
       href: "/platform/creative-space",
