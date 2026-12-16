@@ -8,8 +8,9 @@ import { NextRequest, NextResponse } from "next/server";
  * against its trusted-domains list, and a rewrite that doesn't forward
  * it faithfully produces an origin/hostname rejection no amount of
  * trusted-domain configuration on Neon's side can fix. This forwards
- * every request header unchanged (Origin and Cookie included) and every
- * response header back, including each Set-Cookie value individually.
+ * every request header (Cookie included) and every response header
+ * back, including each Set-Cookie value individually. Origin is set
+ * explicitly rather than merely forwarded — see below.
  *
  * Kept same-origin from the browser's perspective (same as the rewrite
  * was) so Better Auth's session cookie is scoped to this app's own
@@ -30,6 +31,13 @@ async function proxy(req: NextRequest, context: { params: Promise<{ all?: string
   const outgoingHeaders = new Headers(req.headers);
   outgoingHeaders.delete("host");
   outgoingHeaders.delete("content-length");
+  // Browsers only send Origin on cross-origin and "unsafe"-method
+  // requests — a plain same-origin GET (e.g. Better Auth's own
+  // /get-session check on every page load) has none. Neon's hostname
+  // validation has nothing to match in that case, so set it explicitly
+  // from this request's own resolved origin rather than depend on
+  // whatever the browser happened to include.
+  outgoingHeaders.set("origin", req.nextUrl.origin);
 
   const hasBody = !["GET", "HEAD"].includes(req.method);
 
