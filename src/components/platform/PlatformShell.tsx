@@ -17,6 +17,11 @@ const NAV_ITEMS = [
   { href: "/platform/media-kit", label: "Media Kit", icon: Share2 },
 ];
 
+// Routes backed by the real database (see src/app/platform/profile) — the
+// rest still run on the localStorage demo in src/lib/platform/store.tsx
+// until later phases replace their data sources too.
+const REAL_ROUTES = ["/platform/profile"];
+
 function isActive(pathname: string, href: string) {
   return href === "/platform" ? pathname === href : pathname.startsWith(href);
 }
@@ -26,6 +31,7 @@ export function PlatformShell({ children }: { children: React.ReactNode }) {
   const { state } = usePlatform();
   const [mobileOpen, setMobileOpen] = useState(false);
   const activeItem = NAV_ITEMS.find((item) => isActive(pathname, item.href));
+  const isReal = REAL_ROUTES.some((route) => pathname.startsWith(route));
 
   return (
     <div className="flex min-h-screen bg-atheo-white">
@@ -77,9 +83,11 @@ export function PlatformShell({ children }: { children: React.ReactNode }) {
             <p className="font-display text-lg font-bold text-atheo-aubergine sm:text-xl">
               {activeItem?.label ?? "Platform"}
             </p>
-            <span className="hidden rounded-full border border-atheo-line px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-atheo-aubergine-mute sm:inline-block">
-              Demo
-            </span>
+            {!isReal && (
+              <span className="hidden rounded-full border border-atheo-line px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-atheo-aubergine-mute sm:inline-block">
+                Demo
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-3">
