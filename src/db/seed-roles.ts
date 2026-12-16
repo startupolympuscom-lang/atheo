@@ -1,26 +1,28 @@
 import { getDb } from "./client";
 import { roles } from "./schema";
 
-/**
- * Seeds the four Phase 1 roles. Safe to re-run (ON CONFLICT DO NOTHING).
- * Run with: npx tsx src/db/seed-roles.ts  (requires DATABASE_URL).
- */
-const BASE_ROLES = [
+/** Safe to re-run (ON CONFLICT DO NOTHING) — also called automatically from migrate-on-build.ts. */
+export const BASE_ROLES = [
   { key: "brand", label: "Brand" },
   { key: "creator", label: "Independent Creator" },
   { key: "talent_manager", label: "Atheo Talent Manager" },
   { key: "admin", label: "Atheo Administrator" },
 ];
 
-async function main() {
+export async function seedRoles(): Promise<void> {
   const db = getDb();
   await db.insert(roles).values(BASE_ROLES).onConflictDoNothing({ target: roles.key });
-  console.log(`Seeded ${BASE_ROLES.length} roles (existing ones left untouched).`);
 }
 
-main()
-  .then(() => process.exit(0))
-  .catch((err) => {
-    console.error(err);
-    process.exit(1);
-  });
+// Lets `tsx src/db/seed-roles.ts` keep working standalone for manual/local use.
+if (import.meta.url === `file://${process.argv[1]}`) {
+  seedRoles()
+    .then(() => {
+      console.log(`Seeded ${BASE_ROLES.length} roles (existing ones left untouched).`);
+      process.exit(0);
+    })
+    .catch((err) => {
+      console.error(err);
+      process.exit(1);
+    });
+}

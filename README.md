@@ -63,11 +63,17 @@ A real Postgres backend lives alongside the demo: Drizzle ORM against Neon, serv
 
 **This was written and schema-validated without live database access** (this environment can't reach `*.neon.tech`) — `drizzle-kit generate` was run locally to confirm the schema compiles and to produce `drizzle/0000_*.sql`, and every auth/RBAC code path was exercised against a running server, but nothing has been verified against an actual Postgres instance yet. Treat the steps below as the first real test.
 
-### One-time setup (run from a machine that can reach Neon)
+### Migrations run automatically on deploy
+
+`npm run build` has a `prebuild` step (`src/db/migrate-on-build.ts`) that runs the migrations and seeds the 4 base roles every time, before `next build`. If `DATABASE_URL` isn't set, it logs that and skips — builds without a database configured still succeed, same as always. If it *is* set and the migration genuinely fails, the build fails on purpose, rather than deploying app code against a schema it doesn't match.
+
+So on Vercel: once `DATABASE_URL` is set in the project's env vars, **a normal redeploy is enough** — there's no separate manual step anymore.
+
+### One-time setup (only needed for local dev, or to run things by hand)
 
 1. **Get your connection string.** Neon console → your project (the same one `AUTH_URL`/`JWKS_URL` point at) → Connection Details → copy the pooled connection string.
 2. **Set `DATABASE_URL`** in `.env.local` (and in Vercel's project env vars, matching environments) — see `.env.example`.
-3. **Apply the schema:**
+3. **Apply the schema by hand, if you want to** (redeploying does this automatically now):
    ```bash
    npm install
    npm run db:migrate     # applies drizzle/0000_*.sql

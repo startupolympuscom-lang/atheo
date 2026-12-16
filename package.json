@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "prebuild": "tsx src/db/migrate-on-build.ts",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
