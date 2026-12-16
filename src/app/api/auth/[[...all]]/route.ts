@@ -40,6 +40,22 @@ async function proxy(req: NextRequest, context: { params: Promise<{ all?: string
     redirect: "manual",
   });
 
+  if (!upstream.ok) {
+    // Visible in Vercel's runtime function logs. Neon's error JSON often
+    // carries more detail (e.g. which hostname it rejected) than what
+    // Better Auth's client surfaces to the browser as `error.message`.
+    const bodyText = await upstream
+      .clone()
+      .text()
+      .catch(() => "(couldn't read body)");
+    console.error(
+      `[auth-proxy] ${req.method} ${destination} -> ${upstream.status} ${upstream.statusText}`,
+      `origin=${outgoingHeaders.get("origin") ?? "(none)"}`,
+      `host=${outgoingHeaders.get("x-forwarded-host") ?? "(none)"}`,
+      bodyText,
+    );
+  }
+
   const responseHeaders = new Headers(upstream.headers);
   responseHeaders.delete("content-encoding");
   responseHeaders.delete("content-length");
