@@ -101,11 +101,6 @@ Real, Postgres-backed tool for Atheo managers: a client database, a product/serv
 - **Flow:** add a client at `/staff/clients` → add products/services (with description and price) at `/staff/products` → create an invoice at `/staff/invoices/new` by picking a client and line items from the catalog → the invoice document lives at `/staff/invoices/{id}`, print-formatted and ready to "Print / Save as PDF".
 - **Reference numbers** are generated server-side as `ATH-{year}-{00001}`, sequential and unique (backed by a Postgres `serial` column — see the comment on `invoices.sequenceNumber` in `src/db/schema.ts`).
 - **Company details** (name, company number, SIC code, registered address) are fixed in `src/lib/staff/company.ts`, not editable from the UI.
-- **Stamp and signature images**: every invoice has a space for an authorized signature (always shown, if present) and one of two company stamps (the admin picks per invoice when creating it — "Stamp 1", "Stamp 2", or none). Drop the actual image files in to activate them — nothing else needs to change:
-  - `public/brand/signature.png`
-  - `public/brand/stamp-1.png`
-  - `public/brand/stamp-2.png`
-
-  Until a file exists, the invoice document simply omits that image (checked server-side via `existsSync`, so a missing file never shows as a broken image icon).
+- **Stamp and signature images** (already in place at `public/brand/signature.png`, `public/brand/stamp-1.png`, `public/brand/stamp-2.png`): every invoice shows the signature, plus whichever company stamp the admin picked when creating it ("Stamp 1", "Stamp 2", or none). To swap or remove one, just replace/delete that file — nothing else needs to change; a missing file is simply omitted (checked server-side via `existsSync`), never a broken-image icon.
 - **Schema:** `clients`, `products`, `invoices`, `invoice_items` (migration `drizzle/0001_windy_virginia_dare.sql`). `invoice_items.description`/`unit_price` are a snapshot taken at invoice time, so editing or deleting a product later never rewrites a past invoice (`ON DELETE SET NULL` on `invoice_items.product_id`); deleting a client with existing invoices is blocked (`ON DELETE RESTRICT` on `invoices.client_id`).
 - **Verified against a real local Postgres** (this sandbox can't reach Neon) — both migrations apply cleanly, and the exact insert/update/delete flow each server action performs (including the two-step reference-number assignment, uniqueness, and the FK behaviors above) was run and passed directly against it. Not yet verified against the live Neon database.
