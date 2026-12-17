@@ -92,3 +92,20 @@ So on Vercel: once `DATABASE_URL` is set in the project's env vars, **a normal r
 - **Real (Postgres-backed, server-side authorized):** sign-up/sign-in (Neon-hosted Better Auth), `/onboarding` role selection, brand profile creation, creator profile + first social account creation, `/admin`'s read-only account listing, audit log entries for profile creation/updates.
 - **Still the localStorage demo, untouched in this pass:** everything under `/platform` (Dashboard, Brands marketplace, Creative Space, Media Kit, brand deals). These depend on entities Phase 1 doesn't build yet (campaigns, collaboration rooms, messaging, payments) — migrating them is Phase 2+ work, not something to half-wire now.
 - **Interim simplifications, not final design:** avatar "upload" in the real flow doesn't exist yet (demo-only, still a data URL); roles are coarse (no granular `permissions` table yet); no organizations/multi-seat brand teams yet.
+
+## Staff Space (`/staff`) — internal invoicing
+
+Real, Postgres-backed tool for Atheo managers: a client database, a product/service catalog, and invoice generation.
+
+- **⚠️ Not access-controlled yet.** Every page under `/staff` is reachable by anyone who has the URL — there's no role check like `/admin` has. Don't link to it publicly or share the URL until an auth gate is added (gating it behind `requireRole(["admin"])`, the same helper `/admin` already uses, is the natural next step).
+- **Flow:** add a client at `/staff/clients` → add products/services (with description and price) at `/staff/products` → create an invoice at `/staff/invoices/new` by picking a client and line items from the catalog → the invoice document lives at `/staff/invoices/{id}`, print-formatted and ready to "Print / Save as PDF".
+- **Reference numbers** are generated server-side as `ATH-{year}-{00001}`, sequential and unique (backed by a Postgres `serial` column — see the comment on `invoices.sequenceNumber` in `src/db/schema.ts`).
+- **Company details** (name, company number, SIC code, registered address) are fixed in `src/lib/staff/company.ts`, not editable from the UI.
+- **Stamp and signature images**: every invoice has a space for an authorized signature (always shown, if present) and one of two company stamps (the admin picks per invoice when creating it — "Stamp 1", "Stamp 2", or none). Drop the actual image files in to activate them — nothing else needs to change:
+  - `public/brand/signature.png`
+  - `public/brand/stamp-1.png`
+  - `public/brand/stamp-2.png`
+
+  Until a file exists, the invoice document simply omits that image (checked server-side via `existsSync`, so a missing file never shows as a broken image icon).
+- **Schema:** `clients`, `products`, `invoices`, `invoice_items` (migration `drizzle/0001_windy_virginia_dare.sql`). `invoice_items.description`/`unit_price` are a snapshot taken at invoice time, so editing or deleting a product later never rewrites a past invoice (`ON DELETE SET NULL` on `invoice_items.product_id`); deleting a client with existing invoices is blocked (`ON DELETE RESTRICT` on `invoices.client_id`).
+- **Verified against a real local Postgres** (this sandbox can't reach Neon) — both migrations apply cleanly, and the exact insert/update/delete flow each server action performs (including the two-step reference-number assignment, uniqueness, and the FK behaviors above) was run and passed directly against it. Not yet verified against the live Neon database.
